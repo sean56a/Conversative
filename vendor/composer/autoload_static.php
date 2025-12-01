@@ -7,30 +7,30 @@ namespace Composer\Autoload;
 class ComposerStaticInit0229362f466a16060058d180d11d028d
 {
     public static $prefixLengthsPsr4 = array (
-        'S' => 
+        'S' =>
         array (
             'Sonata\\GoogleAuthenticator\\' => 27,
         ),
-        'P' => 
+        'P' =>
         array (
             'PHPMailer\\PHPMailer\\' => 20,
         ),
-        'G' => 
+        'G' =>
         array (
             'Google\\Authenticator\\' => 21,
         ),
     );
 
     public static $prefixDirsPsr4 = array (
-        'Sonata\\GoogleAuthenticator\\' => 
+        'Sonata\\GoogleAuthenticator\\' =>
         array (
             0 => __DIR__ . '/..' . '/sonata-project/google-authenticator/src',
         ),
-        'PHPMailer\\PHPMailer\\' => 
+        'PHPMailer\\PHPMailer\\' =>
         array (
             0 => __DIR__ . '/..' . '/phpmailer/phpmailer/src',
         ),
-        'Google\\Authenticator\\' => 
+        'Google\\Authenticator\\' =>
         array (
             0 => __DIR__ . '/..' . '/sonata-project/google-authenticator/src',
         ),
