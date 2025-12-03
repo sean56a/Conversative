@@ -1,7 +1,7 @@
 <?php
 session_start();
 if (!isset($_SESSION['user_id'])) {
-  header('Location: login.php');
+  header('Location: index.php');
   exit;
 }
 $username = $_SESSION['username'];
@@ -15,7 +15,7 @@ $userId = $_SESSION['user_id'];
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Chat</title>
   <link rel="stylesheet" href="style.css">
-  <script type="text/javascript" src="chat.js" defer></script>
+  <script type="text/javascript" src="mess.js" defer></script>
   <style>
     /* ===== CHAT BOX ===== */
     #chat-box {
@@ -120,7 +120,7 @@ $userId = $_SESSION['user_id'];
       </li>
 
       <li class="active">
-        <a href="chat.php">
+        <a href="mess.php">
           <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 0 24 24" width="24px" fill="#e8eaed">
             <path
               d="M20 2H4C2.897 2 2 2.897 2 4v14c0 1.103.897 2 2 2h14l4 4V4c0-1.103-.897-2-2-2zm-2 12H6v-2h12v2zm0-4H6V8h12v2z" />
@@ -140,7 +140,7 @@ $userId = $_SESSION['user_id'];
       </li>
 
       <li>
-        <a href="settings.php">
+        <a href="user_settings.php">
           <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 0 24 24" width="24px" fill="#e8eaed">
             <path
               d="M19.43 12.98c.04-.32.07-.65.07-.98s-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.12-.22-.39-.3-.61-.22l-2.49 1c-.52-.4-1.08-.73-1.69-.98l-.38-2.65A.495.495 0 0014 2h-4c-.25 0-.46.18-.49.42l-.38 2.65c-.61.25-1.17.58-1.69.98l-2.49-1c-.23-.09-.49 0-.61.22l-2 3.46c-.12.22-.07.49.12.64l2.11 1.65c-.05.32-.08.65-.08.98s.03.66.08.98l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.12.22.39.3.61.22l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65c.61-.25 1.17-.58 1.69-.98l2.49 1c.23.09.49 0 .61-.22l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65zM12 15.5c-1.93 0-3.5-1.57-3.5-3.5S10.07 8.5 12 8.5s3.5 1.57 3.5 3.5-1.57 3.5-3.5 3.5z" />
@@ -232,7 +232,7 @@ $userId = $_SESSION['user_id'];
    // 🧩 Load Conversations (Safe)
 async function loadConversations() {
   try {
-    const res = await fetch('chat_controller.php?action=users');
+    const res = await fetch('mess_controller.php?action=users');
     const users = await res.json();
     const container = document.getElementById('conversation-list');
     container.innerHTML = '';
@@ -240,7 +240,7 @@ async function loadConversations() {
     for (const u of users) {
       if (u.id == <?php echo $userId; ?>) continue;
 
-      const msgRes = await fetch(`chat_controller.php?action=fetch&target_id=${u.id}`);
+      const msgRes = await fetch(`mess_controller.php?action=fetch&target_id=${u.id}`);
       const msgs = await msgRes.json();
       const last = msgs[msgs.length - 1];
 
@@ -334,7 +334,7 @@ function escapeHTML(str) {
 async function fetchMessages() {
   if (!currentChatUser) return;
   try {
-    const res = await fetch(`chat_controller.php?action=fetch&target_id=${currentChatUser}`);
+    const res = await fetch(`mess_controller.php?action=fetch&target_id=${currentChatUser}`);
     const data = await res.json();
     chatBox.innerHTML = '';
 
@@ -400,7 +400,7 @@ async function fetchMessages() {
       formData.append('username', loggedInUser);
 
       try {
-        await fetch('chat_controller.php?action=send', { method: 'POST', body: formData });
+        await fetch('mess_controller.php?action=send', { method: 'POST', body: formData });
         chatForm.reset();
         fetchMessages();
       } catch (err) {

@@ -241,7 +241,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const formData = new FormData(registerForm);
         formData.append('action', 'register');
 
-        fetch('loginreg.php', { method: 'POST', body: formData })
+        fetch('index.php', { method: 'POST', body: formData })
             .then(res => res.json())
             .then(data => {
                 if (data.status === 'success') {
@@ -259,13 +259,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const formData = new FormData(loginForm);
         formData.append('action', 'login');
 
-        fetch('loginreg.php', { method: 'POST', body: formData })
+        fetch('index.php', { method: 'POST', body: formData })
             .then(res => res.json())
             .then(data => {
                 if (data.status === 'error') {
                     showAlert(loginForm, data.message, 'error');
                 } else if (data.status === 'success') {
-                    window.location.href = 'chat.php';
+                    window.location.href = 'mess.php';
                 }
             }).catch(err => console.error(err));
     });

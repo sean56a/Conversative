@@ -40,7 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const formData = new FormData(registerForm);
     formData.append('action', 'register');
 
-    fetch('loginreg.php', {
+    fetch('index.php', {
         method: 'POST',
         body: formData
     })
@@ -61,7 +61,7 @@ loginForm.addEventListener('submit', e => {
     const formData = new FormData(loginForm);
     formData.append('action', 'login');
 
-    fetch('loginreg.php', {
+    fetch('index.php', {
         method: 'POST',
         body: formData
     })
@@ -72,7 +72,7 @@ loginForm.addEventListener('submit', e => {
             showAlert(loginForm, data.message, 'error');
         } else if(data.status === 'success'){
             // redirect immediately on success
-            window.location.href = 'chat.php';
+            window.location.href = 'mess.php';
         }
     })
     .catch(err => console.error(err));

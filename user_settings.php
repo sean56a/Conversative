@@ -3,7 +3,6 @@ session_start();
 require 'db.php';
 date_default_timezone_set('Asia/Manila');
 
-
 // Composer autoload
 $autoload = __DIR__ . '/vendor/autoload.php';
 if (!file_exists($autoload)) {
@@ -18,6 +17,13 @@ use PHPMailer\PHPMailer\Exception;
 if (!isset($_SESSION['user_id'])) {
     header('Location: login.php');
     exit;
+}
+
+// -----------------------------
+// CSRF TOKEN
+// -----------------------------
+if (!isset($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
 // JSON helper
@@ -59,85 +65,88 @@ function send_verification_email(string $to, string $subject, string $body): boo
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax'])) {
     $user_id = $_SESSION['user_id'];
 
-// ----------- PASSWORD CHANGE / VERIFY -----------
-if ($_POST['ajax'] === '1') {
-    $user_id = $_SESSION['user_id'];
-
-    // Fetch user email from DB
-    $stmt = $pdo->prepare("SELECT email FROM users WHERE id=?");
-    $stmt->execute([$user_id]);
-    $email = $stmt->fetchColumn();
-    if (!$email) {
-        json_response(['status'=>'error','message'=>'Email not found.']);
+    // -----------------------------
+    // CSRF VERIFY
+    // -----------------------------
+    if (!isset($_POST['csrf_token']) || $_POST['csrf_token'] !== $_SESSION['csrf_token']) {
+        json_response(['status'=>'error','message'=>'Invalid CSRF token.']);
     }
 
-    // === Step 2: verify code ===
-    if (isset($_POST['verify_code'])) {
-        $code = trim($_POST['verify_code']);
-        if (!$code) json_response(['status'=>'error','message'=>'Enter verification code.']);
+    // ----------- PASSWORD CHANGE / VERIFY -----------
+    if ($_POST['ajax'] === '1') {
+        $user_id = $_SESSION['user_id'];
 
-        $stmt = $pdo->prepare("
-            SELECT * FROM two_factor_codes
-            WHERE user_id=? AND code=? AND purpose='password_change' AND expires_at > NOW()
-            ORDER BY created_at DESC LIMIT 1
-        ");
-        $stmt->execute([$user_id, $code]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if ($row && !empty($row['extra_data'])) {
-            $pdo->prepare("UPDATE users SET password=? WHERE id=?")->execute([$row['extra_data'], $user_id]);
-            $pdo->prepare("DELETE FROM two_factor_codes WHERE user_id=? AND purpose='password_change'")->execute([$user_id]);
-            json_response(['status'=>'success','message'=>'Password changed successfully!']);
-        } else {
-            json_response(['status'=>'error','message'=>'Invalid or expired verification code.']);
-        }
-    }
-
-    // === Step 1: send verification code ===
-    if (isset($_POST['new_password'], $_POST['confirm_password'])) {
-        $new_password = trim($_POST['new_password']);
-        $confirm_password = trim($_POST['confirm_password']);
-
-        if (!$new_password || !$confirm_password) {
-            json_response(['status'=>'error','message'=>'Please fill out all fields.']);
-        }
-        if ($new_password !== $confirm_password) {
-            json_response(['status'=>'error','message'=>'Passwords do not match.']);
-        }
-
-        // check if new password is same as current
-        $stmt = $pdo->prepare("SELECT password FROM users WHERE id=?");
+        // Fetch user email from DB
+        $stmt = $pdo->prepare("SELECT email FROM users WHERE id=?");
         $stmt->execute([$user_id]);
-        $current_hash = $stmt->fetchColumn();
-        if ($current_hash && password_verify($new_password, $current_hash)) {
-            json_response(['status'=>'error','message'=>'New password cannot be the same as current password.']);
+        $email = $stmt->fetchColumn();
+        if (!$email) {
+            json_response(['status'=>'error','message'=>'Email not found.']);
         }
 
-        // remove old codes and generate new
-        $pdo->prepare("DELETE FROM two_factor_codes WHERE user_id=? AND purpose='password_change'")->execute([$user_id]);
-        $code = random_int(100000, 999999);
-        $stmt = $pdo->prepare("
-            INSERT INTO two_factor_codes (user_id, code, purpose, extra_data, expires_at, created_at)
-            VALUES (?, ?, 'password_change', ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE), NOW())
-        ");
-        $stmt->execute([$user_id, $code, password_hash($new_password, PASSWORD_DEFAULT)]);
+        // === Step 2: verify code ===
+        if (isset($_POST['verify_code'])) {
+            $code = trim($_POST['verify_code']);
+            if (!$code) json_response(['status'=>'error','message'=>'Enter verification code.']);
 
-        $subject = 'Password Change Verification Code';
-        $body = "Your password change verification code is: <strong>$code</strong><br>Expires in 10 minutes.";
+            $stmt = $pdo->prepare("
+                SELECT * FROM two_factor_codes
+                WHERE user_id=? AND code=? AND purpose='password_change' AND expires_at > NOW()
+                ORDER BY created_at DESC LIMIT 1
+            ");
+            $stmt->execute([$user_id, $code]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        if (send_verification_email($email, $subject, $body)) {
-            json_response(['status'=>'success','message'=>'Verification code sent to your email.']);
-        } else {
-            json_response(['status'=>'error','message'=>'Failed to send verification email.']);
+            if ($row && !empty($row['extra_data'])) {
+                $pdo->prepare("UPDATE users SET password=? WHERE id=?")->execute([$row['extra_data'], $user_id]);
+                $pdo->prepare("DELETE FROM two_factor_codes WHERE user_id=? AND purpose='password_change'")->execute([$user_id]);
+                json_response(['status'=>'success','message'=>'Password changed successfully!']);
+            } else {
+                json_response(['status'=>'error','message'=>'Invalid or expired verification code.']);
+            }
         }
+
+        // === Step 1: send verification code ===
+        if (isset($_POST['new_password'], $_POST['confirm_password'])) {
+            $new_password = trim($_POST['new_password']);
+            $confirm_password = trim($_POST['confirm_password']);
+
+            if (!$new_password || !$confirm_password) {
+                json_response(['status'=>'error','message'=>'Please fill out all fields.']);
+            }
+            if ($new_password !== $confirm_password) {
+                json_response(['status'=>'error','message'=>'Passwords do not match.']);
+            }
+
+            // check if new password is same as current
+            $stmt = $pdo->prepare("SELECT password FROM users WHERE id=?");
+            $stmt->execute([$user_id]);
+            $current_hash = $stmt->fetchColumn();
+            if ($current_hash && password_verify($new_password, $current_hash)) {
+                json_response(['status'=>'error','message'=>'New password cannot be the same as current password.']);
+            }
+
+            // remove old codes and generate new
+            $pdo->prepare("DELETE FROM two_factor_codes WHERE user_id=? AND purpose='password_change'")->execute([$user_id]);
+            $code = random_int(100000, 999999);
+            $stmt = $pdo->prepare("
+                INSERT INTO two_factor_codes (user_id, code, purpose, extra_data, expires_at, created_at)
+                VALUES (?, ?, 'password_change', ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE), NOW())
+            ");
+            $stmt->execute([$user_id, $code, password_hash($new_password, PASSWORD_DEFAULT)]);
+
+            $subject = 'Password Change Verification Code';
+            $body = "Your password change verification code is: <strong>" . htmlspecialchars($code) . "</strong><br>Expires in 10 minutes.";
+
+            if (send_verification_email($email, $subject, $body)) {
+                json_response(['status'=>'success','message'=>'Verification code sent to your email.']);
+            } else {
+                json_response(['status'=>'error','message'=>'Failed to send verification email.']);
+            }
+        }
+
+        json_response(['status'=>'error','message'=>'Invalid password change request.']);
     }
-
-    json_response(['status'=>'error','message'=>'Invalid password change request.']);
-}
-
-
-
-
 
     // ----------- EMAIL CHANGE / VERIFY -----------
     if ($_POST['ajax'] === '2') {
@@ -210,6 +219,16 @@ if ($_POST['ajax'] === '1') {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['avatar'])) {
     $avatarFile = $_FILES['avatar'];
     if ($avatarFile['error'] === 0) {
+
+        // MIME type check
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $mime = finfo_file($finfo, $avatarFile['tmp_name']);
+        finfo_close($finfo);
+
+        if (!in_array($mime, ['image/jpeg','image/png','image/gif'])) {
+            json_response(['status' => 'error', 'message' => 'Invalid file type.']);
+        }
+
         $ext = strtolower(pathinfo($avatarFile['name'], PATHINFO_EXTENSION));
         $fileName = 'avatar_' . $_SESSION['user_id'] . '.' . $ext;
         $uploadDir = 'uploads/avatars/';
@@ -257,7 +276,7 @@ $email = $user['email'] ?? '';
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Settings</title>
-  <link rel="stylesheet" href="settings.css">
+  <link rel="stylesheet" href="user_settings.css">
   <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
   <script src="chat.js" defer></script>
   <style>
@@ -355,7 +374,7 @@ $email = $user['email'] ?? '';
       </li>
 
       <li>
-        <a href="chat.php">
+        <a href="mess.php">
           <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 0 24 24" width="24px" fill="#e8eaed">
             <path
               d="M20 2H4C2.897 2 2 2.897 2 4v14c0 1.103.897 2 2 2h14l4 4V4c0-1.103-.897-2-2-2zm-2 12H6v-2h12v2zm0-4H6V8h12v2z" />
@@ -375,7 +394,7 @@ $email = $user['email'] ?? '';
       </li>
 
       <li class="active">
-        <a href="settings.php">
+        <a href="user_settings.php">
           <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 0 24 24" width="24px" fill="#e8eaed">
             <path
               d="M19.43 12.98c.04-.32.07-.65.07-.98s-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.12-.22-.39-.3-.61-.22l-2.49 1c-.52-.4-1.08-.73-1.69-.98l-.38-2.65A.495.495 0 0014 2h-4c-.25 0-.46.18-.49.42l-.38 2.65c-.61.25-1.17.58-1.69.98l-2.49-1c-.23-.09-.49 0-.61.22l-2 3.46c-.12.22-.07.49.12.64l2.11 1.65c-.05.32-.08.65-.08.98s.03.66.08.98l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.12.22.39.3.61.22l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65c.61-.25 1.17-.58 1.69-.98l2.49 1c.23.09.49 0 .61-.22l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65zM12 15.5c-1.93 0-3.5-1.57-3.5-3.5S10.07 8.5 12 8.5s3.5 1.57 3.5 3.5-1.57 3.5-3.5 3.5z" />
@@ -513,7 +532,7 @@ $email = $user['email'] ?? '';
     const fd = new FormData();
     fd.append('avatar', avatarInput.files[0]);
 
-    const data = await fetchJSON('settings.php', { method: 'POST', body: fd });
+    const data = await fetchJSON('user_settings.php', { method: 'POST', body: fd });
     if (data.status === 'success') {
       document.getElementById('avatar').src = URL.createObjectURL(avatarInput.files[0]);
       showToast(data.message, 2000, 'success');
@@ -575,7 +594,7 @@ $email = $user['email'] ?? '';
     fd.append('new_password', newPass);
     fd.append('confirm_password', confirmPass);
 
-    const data = await fetchJSON('settings.php', { method: 'POST', body: fd });
+    const data = await fetchJSON('user_settings.php', { method: 'POST', body: fd });
     if (data.status === 'success') {
       showToast(data.message, 2000, 'success');
       passwordForm.style.display = 'none';
@@ -596,7 +615,7 @@ $email = $user['email'] ?? '';
     fd.append('ajax', '1');
     fd.append('verify_code', code);
 
-    const data = await fetchJSON('settings.php', { method: 'POST', body: fd });
+    const data = await fetchJSON('user_settings.php', { method: 'POST', body: fd });
     if (data.status === 'success') {
       showToast(data.message, 2000, 'success');
       verifyForm.style.display = 'none';
@@ -642,7 +661,7 @@ $email = $user['email'] ?? '';
     fd.append('first_name', firstName);
     fd.append('last_name', lastName);
 
-    const data = await fetchJSON('settings.php', { method: 'POST', body: fd });
+    const data = await fetchJSON('user_settings.php', { method: 'POST', body: fd });
     if (data.status === 'success') {
       showToast(data.message, 2000, 'success');
       const profileName = document.querySelector('.profile-info h3');
@@ -693,7 +712,7 @@ $email = $user['email'] ?? '';
     fd.append('ajax', '2');
     fd.append('new_email', newEmail);
 
-    const data = await fetchJSON('settings.php', { method: 'POST', body: fd });
+    const data = await fetchJSON('user_settings.php', { method: 'POST', body: fd });
     if (data.status === 'success') {
       showToast(data.message, 2000, 'success');
       emailForm.style.display = 'none';
@@ -714,7 +733,7 @@ $email = $user['email'] ?? '';
     fd.append('ajax', '2');
     fd.append('verify_code_email', code);
 
-    const data = await fetchJSON('settings.php', { method: 'POST', body: fd });
+    const data = await fetchJSON('user_settings.php', { method: 'POST', body: fd });
     if (data.status === 'success') {
       showToast(data.message, 2000, 'success');
       verifyEmailForm.style.display = 'none';
