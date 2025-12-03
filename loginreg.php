@@ -2,32 +2,78 @@
 session_start();
 require 'db.php';
 
+// --- Basic brute-force prevention ---
+if (!isset($_SESSION['login_attempts'])) {
+    $_SESSION['login_attempts'] = 0;
+    $_SESSION['last_attempt'] = time();
+}
+
 $response = ['status' => '', 'message' => ''];
 
+// --- CSRF token generation for forms ---
+if (!isset($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-
-    // REGISTER
-    if ($_POST['action'] === 'register') {
-        $username = trim($_POST['username']);
-        $email = trim($_POST['email']);
-        $password = password_hash($_POST['password'], PASSWORD_DEFAULT);
-
-        // check if username or email exists
-        $stmt = $pdo->prepare("SELECT * FROM users WHERE username=? OR email=?");
-        $stmt->execute([$username, $email]);
-
-        if ($stmt->rowCount() > 0) {
-            $response = ['status' => 'error', 'message' => 'Username or email already exists!'];
-        } else {
-            $stmt = $pdo->prepare("INSERT INTO users (username, email, password) VALUES (?,?,?)");
-            $stmt->execute([$username, $email, $password]);
-            $response = ['status' => 'success', 'message' => 'Registration successful! You can login now.'];
-        }
+    
+    // --- Check CSRF token ---
+    if (!isset($_POST['csrf_token']) || $_POST['csrf_token'] !== $_SESSION['csrf_token']) {
+        $response = ['status' => 'error', 'message' => 'Invalid CSRF token!'];
         echo json_encode($response);
         exit;
     }
 
-    // LOGIN
+    // --- Rate limiting ---
+    if ($_SESSION['login_attempts'] >= 5 && time() - $_SESSION['last_attempt'] < 300) { // 5 attempts in 5 mins
+        $response = ['status' => 'error', 'message' => 'Too many login attempts. Try again later.'];
+        echo json_encode($response);
+        exit;
+    }
+
+    // --- REGISTER ---
+    if ($_POST['action'] === 'register') {
+        $username = trim($_POST['username']);
+        $email = trim($_POST['email']);
+        $password = $_POST['password'];
+
+        // --- Input validation ---
+        if (!preg_match('/^[a-zA-Z0-9_]{3,20}$/', $username)) {
+            $response = ['status' => 'error', 'message' => 'Username must be 3-20 chars, letters, numbers, underscores only.'];
+            echo json_encode($response);
+            exit;
+        }
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $response = ['status' => 'error', 'message' => 'Invalid email format.'];
+            echo json_encode($response);
+            exit;
+        }
+
+        if (strlen($password) < 6) {
+            $response = ['status' => 'error', 'message' => 'Password must be at least 6 characters.'];
+            echo json_encode($response);
+            exit;
+        }
+
+        $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+
+        // Check if username or email exists
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username=? OR email=?");
+        $stmt->execute([$username, $email]);
+        if ($stmt->fetchColumn() > 0) {
+            $response = ['status' => 'error', 'message' => 'Username or email already exists!'];
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO users (username, email, password) VALUES (?,?,?)");
+            $stmt->execute([$username, $email, $passwordHash]);
+            $response = ['status' => 'success', 'message' => 'Registration successful! You can login now.'];
+        }
+
+        echo json_encode($response);
+        exit;
+    }
+
+    // --- LOGIN ---
     if ($_POST['action'] === 'login') {
         $username = trim($_POST['username']);
         $password = $_POST['password'];
@@ -37,12 +83,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $user = $stmt->fetch();
 
         if ($user && password_verify($password, $user['password'])) {
+            // --- Successful login ---
+            session_regenerate_id(true); // prevent session fixation
             $_SESSION['user_id'] = $user['id'];
             $_SESSION['username'] = $user['username'];
+
+            // Reset login attempts
+            $_SESSION['login_attempts'] = 0;
+
             $response = ['status' => 'success', 'message' => 'Login successful!'];
         } else {
+            // Failed login
+            $_SESSION['login_attempts'] += 1;
+            $_SESSION['last_attempt'] = time();
             $response = ['status' => 'error', 'message' => 'Invalid username or password!'];
         }
+
         echo json_encode($response);
         exit;
     }
@@ -68,6 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="form-box Login">
             <h2 class="animation" style="--D:0; --S:21">Login</h2>
             <form id="loginForm">
+                <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                 <div class="input-box animation" style="--D:1; --S:22">
                     <input type="text" name="username" required>
                     <label>Username</label>
@@ -97,6 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="form-box Register">
             <h2 class="animation" style="--li:17; --S:0">Register</h2>
             <form id="registerForm">
+                <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
 
                 <div class="input-box animation" style="--li:18; --S:2">
                     <input type="text" name="username" required>
@@ -128,6 +186,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 I'm here to help.</p>
         </div>
     </div>
+
 
     <script src="https://unpkg.com/boxicons@2.1.4/dist/boxicons.js"></script>
 <script>

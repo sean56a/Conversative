@@ -86,15 +86,12 @@ $userId = $_SESSION['user_id'];
       opacity: 0.9;
     }
 
-   #conversation-list .time {
-  font-size: 0.75rem;
-  color: #9ca3af;
-  white-space: nowrap;
-  text-align: right;
-}
-
-
-    
+    #conversation-list .time {
+      font-size: 0.75rem;
+      color: #9ca3af;
+      white-space: nowrap;
+      text-align: right;
+    }
   </style>
 </head>
 
@@ -232,68 +229,89 @@ $userId = $_SESSION['user_id'];
       backBtn.style.transform = "translateY(0)";
     });
 
-    // 🧩 Load Conversations
-    async function loadConversations() {
-      try {
-        const res = await fetch('chat_controller.php?action=users');
-        const users = await res.json();
-        const container = document.getElementById('conversation-list');
-        container.innerHTML = '';
+   // 🧩 Load Conversations (Safe)
+async function loadConversations() {
+  try {
+    const res = await fetch('chat_controller.php?action=users');
+    const users = await res.json();
+    const container = document.getElementById('conversation-list');
+    container.innerHTML = '';
 
-        for (const u of users) {
-          if (u.id == <?php echo $userId; ?>) continue;
+    for (const u of users) {
+      if (u.id == <?php echo $userId; ?>) continue;
 
-          const msgRes = await fetch(`chat_controller.php?action=fetch&target_id=${u.id}`);
-          const msgs = await msgRes.json();
-          const last = msgs[msgs.length - 1];
+      const msgRes = await fetch(`chat_controller.php?action=fetch&target_id=${u.id}`);
+      const msgs = await msgRes.json();
+      const last = msgs[msgs.length - 1];
 
-          let lastMsgText = 'No messages yet';
-          let lastMsgStyle = 'color:#6b7280;';
-          let highlight = '';
-          let timeText = '';
+      let lastMsgText = 'No messages yet';
+      let lastMsgStyle = 'color:#6b7280;';
+      let highlight = '';
+      let timeText = '';
 
-          if (last) {
-            const time = new Date(last.timestamp);
-            timeText = time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      if (last) {
+        const time = new Date(last.timestamp);
+        timeText = time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-            if (last.sender_id == <?php echo $userId; ?>) {
-              lastMsgText = `You: ${last.message}`;
-              lastMsgStyle = 'color:#4f46e5;';
-            } else {
-              lastMsgText = last.message;
-              lastMsgStyle = 'color:#111;font-weight:600;';
-              highlight = 'border-left:4px solid #6366f1;background:rgba(99,102,241,0.06);';
-            }
-          }
-
-          const div = document.createElement('div');
-          div.innerHTML = `
-        <div style="display:flex;align-items:center;gap:.75rem;
-                    padding:.75rem;border-radius:.5rem;cursor:pointer;
-                    transition:background 0.2s,transform 0.1s;${highlight}"
-             onmouseenter="this.style.background='rgba(99,102,241,0.1)'"
-             onmouseleave="this.style.background='${highlight ? 'rgba(99,102,241,0.06)' : 'transparent'}'">
-
-          <img src="${u.avatar || 'https://via.placeholder.com/40'}" alt="${u.username}"
-               style="width:42px;height:42px;border-radius:50%;object-fit:cover;
-                      box-shadow:0 1px 3px rgba(0,0,0,0.12);">
-
-          <div class="user-info">
-            <div class="user-text">
-              <div class="user-name">${u.username}</div>
-              <div class="last-message" style="${lastMsgStyle}">${lastMsgText}</div>
-            </div>
-            <div class="time">${timeText}</div>
-          </div>
-        </div>
-      `;
-          div.onclick = () => openChat(u.id, u.username);
-          container.appendChild(div);
+        if (last.sender_id == <?php echo $userId; ?>) {
+          lastMsgText = `You: ${last.message}`;
+          lastMsgStyle = 'color:#4f46e5;';
+        } else {
+          lastMsgText = last.message;
+          lastMsgStyle = 'color:#111;font-weight:600;';
+          highlight = 'border-left:4px solid #6366f1;background:rgba(99,102,241,0.06);';
         }
-      } catch (err) {
-        console.error('Error loading conversations:', err);
       }
+
+      // Create outer div
+      const div = document.createElement('div');
+      div.style.cssText = `display:flex;align-items:center;gap:.75rem;padding:.75rem;border-radius:.5rem;cursor:pointer;transition:background 0.2s,transform 0.1s;${highlight}`;
+      div.onmouseenter = () => { div.style.background = 'rgba(99,102,241,0.1)'; };
+      div.onmouseleave = () => { div.style.background = highlight ? 'rgba(99,102,241,0.06)' : 'transparent'; };
+      div.onclick = () => openChat(u.id, u.username);
+
+      // Avatar
+      const avatarImg = document.createElement('img');
+      avatarImg.src = u.avatar || 'https://via.placeholder.com/40';
+      avatarImg.alt = u.username;
+      avatarImg.style.cssText = 'width:42px;height:42px;border-radius:50%;object-fit:cover;box-shadow:0 1px 3px rgba(0,0,0,0.12);';
+
+      // User info container
+      const userInfo = document.createElement('div');
+      userInfo.classList.add('user-info');
+
+      const userText = document.createElement('div');
+      userText.classList.add('user-text');
+
+      const userName = document.createElement('div');
+      userName.classList.add('user-name');
+      userName.textContent = u.username;
+
+      const lastMsg = document.createElement('div');
+      lastMsg.classList.add('last-message');
+      lastMsg.style.cssText = lastMsgStyle;
+      lastMsg.textContent = lastMsgText;
+
+      const timeDiv = document.createElement('div');
+      timeDiv.classList.add('time');
+      timeDiv.textContent = timeText;
+
+      // Assemble elements
+      userText.appendChild(userName);
+      userText.appendChild(lastMsg);
+      userInfo.appendChild(userText);
+      userInfo.appendChild(timeDiv);
+
+      div.appendChild(avatarImg);
+      div.appendChild(userInfo);
+
+      container.appendChild(div);
     }
+  } catch (err) {
+    console.error('Error loading conversations:', err);
+  }
+}
+
 
     // 💬 Open Chat
     async function openChat(userId, username) {
@@ -305,44 +323,73 @@ $userId = $_SESSION['user_id'];
       fetchInterval = setInterval(fetchMessages, 1500);
     }
 
-    // 📨 Fetch Messages
-    async function fetchMessages() {
-      if (!currentChatUser) return;
-      try {
-        const res = await fetch(`chat_controller.php?action=fetch&target_id=${currentChatUser}`);
-        const data = await res.json();
-        chatBox.innerHTML = '';
+  // Helper function to escape HTML
+function escapeHTML(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
 
-        data.forEach(msg => {
-          const msgEl = document.createElement('div');
-          msgEl.classList.add('p-2', 'rounded-md', 'shadow-sm', 'max-w-xs', 'break-words');
+// 📨 Fetch Messages
+async function fetchMessages() {
+  if (!currentChatUser) return;
+  try {
+    const res = await fetch(`chat_controller.php?action=fetch&target_id=${currentChatUser}`);
+    const data = await res.json();
+    chatBox.innerHTML = '';
 
-          if (msg.username === loggedInUser) {
-            msgEl.classList.add('bg-blue-100', 'text-blue-900', 'self-end', 'ml-auto');
-          } else {
-            msgEl.classList.add('bg-white', 'text-gray-800', 'self-start', 'mr-auto');
-          }
+    data.forEach(msg => {
+      const msgEl = document.createElement('div');
+      msgEl.classList.add('p-2', 'rounded-md', 'shadow-sm', 'max-w-xs', 'break-words');
 
-          msgEl.innerHTML = `
-        <div class="flex items-center gap-2" style="align-items:center;">
-          <img src="${msg.avatar || 'https://via.placeholder.com/40'}"
-               alt="${msg.username}"
-               style="width:36px;height:36px;border-radius:50%;object-fit:cover;margin-right:6px;">
-          <strong style="line-height:36px;">${msg.username}</strong>
-        </div>
-        <div>${msg.message}</div>
-        <div class="text-gray-500 text-xs mt-1 text-right">
-          ${new Date(msg.timestamp).toLocaleTimeString()}
-        </div>
-      `;
-          chatBox.appendChild(msgEl);
-        });
-
-        chatBox.scrollTop = chatBox.scrollHeight;
-      } catch (err) {
-        console.error('Failed to fetch messages', err);
+      if (msg.username === loggedInUser) {
+        msgEl.classList.add('bg-blue-100', 'text-blue-900', 'self-end', 'ml-auto');
+      } else {
+        msgEl.classList.add('bg-white', 'text-gray-800', 'self-start', 'mr-auto');
       }
-    }
+
+      // Container for avatar + username
+      const headerDiv = document.createElement('div');
+      headerDiv.classList.add('flex', 'items-center', 'gap-2');
+      headerDiv.style.alignItems = 'center';
+
+      const avatarImg = document.createElement('img');
+      avatarImg.src = msg.avatar || 'https://via.placeholder.com/40';
+      avatarImg.alt = escapeHTML(msg.username);
+      avatarImg.style.width = '36px';
+      avatarImg.style.height = '36px';
+      avatarImg.style.borderRadius = '50%';
+      avatarImg.style.objectFit = 'cover';
+      avatarImg.style.marginRight = '6px';
+
+      const usernameStrong = document.createElement('strong');
+      usernameStrong.style.lineHeight = '36px';
+      usernameStrong.innerHTML = escapeHTML(msg.username);
+
+      headerDiv.appendChild(avatarImg);
+      headerDiv.appendChild(usernameStrong);
+      msgEl.appendChild(headerDiv);
+
+      // Message text
+      const messageDiv = document.createElement('div');
+      messageDiv.innerHTML = escapeHTML(msg.message);
+      msgEl.appendChild(messageDiv);
+
+      // Timestamp
+      const timeDiv = document.createElement('div');
+      timeDiv.classList.add('text-gray-500', 'text-xs', 'mt-1', 'text-right');
+      timeDiv.textContent = new Date(msg.timestamp).toLocaleTimeString();
+      msgEl.appendChild(timeDiv);
+
+      chatBox.appendChild(msgEl);
+    });
+
+    chatBox.scrollTop = chatBox.scrollHeight;
+  } catch (err) {
+    console.error('Failed to fetch messages', err);
+  }
+}
+
 
     // 🚀 Send Message
     chatForm.addEventListener('submit', async (e) => {

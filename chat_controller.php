@@ -61,6 +61,9 @@ switch ($action) {
             if (empty($msg['avatar'])) {
                 $msg['avatar'] = 'https://via.placeholder.com/40';
             }
+            // ✨ SANITIZE OUTPUT
+            $msg['username'] = htmlspecialchars($msg['username'], ENT_QUOTES, 'UTF-8');
+            $msg['message'] = htmlspecialchars($msg['message'], ENT_QUOTES, 'UTF-8');
         }
 
         echo json_encode($messages);
@@ -91,6 +94,8 @@ switch ($action) {
             if (empty($user['avatar'])) {
                 $user['avatar'] = 'https://via.placeholder.com/40';
             }
+            // ✨ SANITIZE OUTPUT
+            $user['username'] = htmlspecialchars($user['username'], ENT_QUOTES, 'UTF-8');
         }
 
         echo json_encode($users);

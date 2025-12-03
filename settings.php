@@ -37,7 +37,7 @@ function send_verification_email(string $to, string $subject, string $body): boo
         $mail->Host = 'smtp.gmail.com';
         $mail->SMTPAuth = true;
         $mail->Username = 'seanariel56@gmail.com';
-        $mail->Password = 'fvhwztahvhnfpxjw';
+        $mail->Password = 'myhtuacbhnstzipk';
         $mail->SMTPSecure = 'tls';
         $mail->Port = 587;
         $mail->setFrom('seanariel56@gmail.com', 'Conversative');
